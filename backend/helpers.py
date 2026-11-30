@@ -1,8 +1,9 @@
 import re
 from functools import wraps
-from flask import session, jsonify, request
+from flask import session, jsonify, request, g
 from extensions import db
 from models import User
+from jwt_utils import decode_and_verify_token
 
 _EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 
@@ -27,27 +28,90 @@ def _validate_email(val, field='El. paštas'):
     return s.lower()
 
 
+def _resolve_jwt_user(token_str):
+    payload, err = decode_and_verify_token(token_str, expected_type='access')
+    if err:
+        g.auth_error = err
+        return None
+    user = db.session.get(User, int(payload['sub']))
+    if not user:
+        g.auth_error = 'Naudotojas nerastas'
+        return None
+    if not user.is_active:
+        g.auth_error = 'Ši paskyra yra išjungta'
+        g.auth_forbidden = True
+        return None
+    g.jwt_claims = payload
+    return user
+
+
 def get_current_user():
-    # 1. Jei pateikta HTTP Authorization antraštė (pvz. iš Swagger arba Postman), pirmenybę teikiame jai
+    if hasattr(g, '_auth_resolved'):
+        return g.current_user
+
+    g._auth_resolved = True
+    g.current_user = None
+    g.jwt_claims = None
+    g.auth_error = None
+    g.auth_forbidden = False
+
+    # 1. JWT Bearer žetonas HTTP Authorization antraštėje
+    auth_header = request.headers.get('Authorization', '')
+    if auth_header.lower().startswith('bearer '):
+        token_str = auth_header[7:].strip()
+        if not token_str:
+            g.auth_error = 'Tuščias Bearer žetonas'
+            return None
+        g.current_user = _resolve_jwt_user(token_str)
+        return g.current_user
+
+    # 2. JWT access_token HttpOnly slapukas
+    cookie_token = request.cookies.get('access_token')
+    if cookie_token:
+        g.current_user = _resolve_jwt_user(cookie_token)
+        return g.current_user
+
+    # 3. HTTP Basic Auth (patogumui per Swagger / CLI)
     auth = request.authorization
     if auth and auth.username and auth.password:
         user = User.query.filter_by(username=auth.username).first()
         if user and user.is_active and user.check_password(auth.password):
+            g.jwt_claims = {
+                'sub': str(user.id),
+                'user_id': user.id,
+                'username': user.username,
+                'role': user.role,
+                'type': 'basic',
+            }
+            g.current_user = user
             return user
 
-    # 2. Naršyklės sesijos slapukas
+    # 4. Atsarginė Flask sesija (jei nenaudojami JWT žetonai)
     user_id = session.get('user_id')
     if user_id:
-        return db.session.get(User, user_id)
+        user = db.session.get(User, user_id)
+        if user and user.is_active:
+            g.current_user = user
+            return user
 
     return None
+
+
+def _current_role(user):
+    claims = getattr(g, 'jwt_claims', None)
+    if claims and 'role' in claims:
+        return claims['role']
+    return user.role
 
 
 def login_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        if not get_current_user():
-            return jsonify({'error': 'Nesate prisijungęs'}), 401
+        user = get_current_user()
+        if not user:
+            status = 403 if getattr(g, 'auth_forbidden', False) else 401
+            msg = getattr(g, 'auth_error', None) or 'Nesate prisijungęs (reikalingas galiojantis JWT žetonas)'
+            return jsonify({'error': msg}), status
         return f(*args, **kwargs)
     return decorated
 
@@ -57,9 +121,11 @@ def admin_required(f):
     def decorated(*args, **kwargs):
         user = get_current_user()
         if not user:
-            return jsonify({'error': 'Nesate prisijungęs'}), 401
-        if user.role != 'admin':
-            return jsonify({'error': 'Prieiga uždrausta'}), 403
+            status = 403 if getattr(g, 'auth_forbidden', False) else 401
+            msg = getattr(g, 'auth_error', None) or 'Nesate prisijungęs'
+            return jsonify({'error': msg}), status
+        if _current_role(user) != 'admin':
+            return jsonify({'error': 'Prieiga uždrausta (reikalinga admin rolė)'}), 403
         return f(*args, **kwargs)
     return decorated
 
@@ -69,9 +135,11 @@ def manager_or_admin_required(f):
     def decorated(*args, **kwargs):
         user = get_current_user()
         if not user:
-            return jsonify({'error': 'Nesate prisijungęs'}), 401
-        if user.role not in ('manager', 'admin'):
-            return jsonify({'error': 'Prieiga uždrausta'}), 403
+            status = 403 if getattr(g, 'auth_forbidden', False) else 401
+            msg = getattr(g, 'auth_error', None) or 'Nesate prisijungęs'
+            return jsonify({'error': msg}), status
+        if _current_role(user) not in ('manager', 'admin'):
+            return jsonify({'error': 'Prieiga uždrausta (reikalinga manager arba admin rolė)'}), 403
         return f(*args, **kwargs)
     return decorated
 

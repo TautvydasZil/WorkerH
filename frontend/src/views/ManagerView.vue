@@ -1,50 +1,65 @@
 <template>
   <ConfirmDialog ref="confirmDialog" />
   <DateRangePicker ref="dateRangePicker" />
-  <div class="dashboard">
-    <header class="topbar">
-      <ThemeToggle />
-      <router-link to="/" class="back-link">Mano duomenys</router-link>
-      <button class="app-name" @click="activeTab = 'home'">Darbuotojų Apskaita — Valdymas</button>
-      <div class="user-area">
-        <span class="username">{{ user?.first_name }} {{ user?.last_name }}</span>
-        <button class="logout-btn" @click="logout">Atsijungti</button>
-      </div>
-    </header>
-
-    <main class="content">
-
-      <!-- ── Home ── -->
-      <template v-if="activeTab === 'home'">
-        <div class="quick-nav">
-          <button class="quick-card" @click="activeTab = 'stats'">
-            <span class="qc-icon">📊</span>
-            <span class="qc-label">Statistika</span>
-            <span class="qc-sub">Darbuotojų valandos ir prašymai</span>
-          </button>
-          <button class="quick-card" @click="activeTab = 'requests'">
-            <span class="qc-icon">📋</span>
-            <span class="qc-label">Prašymai</span>
-            <span class="qc-sub">Atostogos ir nedarbingumas</span>
-            <span v-if="pendingCount" class="qc-badge">{{ pendingCount }}</span>
-          </button>
-          <button class="quick-card" @click="activeTab = 'projects'">
-            <span class="qc-icon">📌</span>
-            <span class="qc-label">Projektai</span>
-            <span class="qc-sub">Tvarkyti projektų sąrašą</span>
-          </button>
-          <button class="quick-card" @click="activeTab = 'invites'">
-            <span class="qc-icon">✉️</span>
-            <span class="qc-label">Pakvietimai</span>
-            <span class="qc-sub">Pakviesti naujus darbuotojus</span>
-          </button>
-          <button class="quick-card" @click="activeTab = 'employees'">
-            <span class="qc-icon">👥</span>
-            <span class="qc-label">Darbuotojai</span>
-            <span class="qc-sub">Tvarkyti darbuotojų paskyras</span>
-          </button>
+  <AppLayout
+    :user="user"
+    subtitle="Vadybininko valdymo panelė"
+    :navItems="navItems"
+    :activeTab="activeTab"
+    :roleLinks="roleLinks"
+    @update:activeTab="activeTab = $event"
+    @logout="logout"
+  >
+    <!-- ── Home ── -->
+    <template v-if="activeTab === 'home'">
+      <section class="hero-grid">
+        <div>
+          <span class="hero-eyebrow">Vadybos valdymas</span>
+          <h2>Sveiki, {{ user?.first_name }} {{ user?.last_name }}</h2>
+          <p class="hero-sub">
+            Tvarkykite projektus, jų užduotis, tvirtinkite darbuotojų prašymus ir generuokite darbo laiko PDF ataskaitas.
+          </p>
         </div>
-      </template>
+        <div class="hero-media-col">
+          <img
+            src="/images/workerh-hero.svg"
+            alt="Projektų ir komandos darbo apskaitos iliustracija"
+            width="560"
+            height="260"
+            class="hero-img"
+          />
+        </div>
+      </section>
+
+      <div class="quick-nav">
+        <button class="quick-card" @click="activeTab = 'stats'">
+          <span class="qc-icon">📊</span>
+          <span class="qc-label">Statistika</span>
+          <span class="qc-sub">Darbuotojų valandos ir prašymai</span>
+        </button>
+        <button class="quick-card" @click="activeTab = 'requests'">
+          <span class="qc-icon">📋</span>
+          <span class="qc-label">Prašymai</span>
+          <span class="qc-sub">Atostogos ir nedarbingumas</span>
+          <span v-if="pendingCount" class="qc-badge">{{ pendingCount }}</span>
+        </button>
+        <button class="quick-card" @click="activeTab = 'projects'">
+          <span class="qc-icon">📌</span>
+          <span class="qc-label">Projektai ir užduotys</span>
+          <span class="qc-sub">Visų 3 lygių CRUD valdymas</span>
+        </button>
+        <button class="quick-card" @click="activeTab = 'invites'">
+          <span class="qc-icon">✉️</span>
+          <span class="qc-label">Pakvietimai</span>
+          <span class="qc-sub">Pakviesti naujus darbuotojus</span>
+        </button>
+        <button class="quick-card" @click="activeTab = 'employees'">
+          <span class="qc-icon">👥</span>
+          <span class="qc-label">Darbuotojai</span>
+          <span class="qc-sub">Tvarkyti darbuotojų paskyras</span>
+        </button>
+      </div>
+    </template>
 
       <!-- ── Statistika: pasirinkimas ── -->
       <template v-else-if="activeTab === 'stats' && statsStep === 'pick'">
@@ -292,18 +307,17 @@
         </div>
       </template>
 
-    </main>
-  </div>
+  </AppLayout>
 </template>
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useAuth } from '../composables/useAuth'
 import API from '../api'
+import AppLayout from '../components/AppLayout.vue'
 import ProjectsPanel from '../components/ProjectsPanel.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import DateRangePicker from '../components/DateRangePicker.vue'
-import ThemeToggle from '../components/ThemeToggle.vue'
 import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 
@@ -329,6 +343,17 @@ async function pickStatsRange() {
 const { user, fetchMe, logout } = useAuth()
 
 const activeTab = ref('home')
+
+const navItems = computed(() => [
+  { key: 'home', label: 'Pradžia', icon: 'home' },
+  { key: 'projects', label: 'Projektai', icon: 'projects' },
+  { key: 'stats', label: 'Statistika', icon: 'chart' },
+  { key: 'requests', label: 'Prašymai', icon: 'calendar', badge: pendingCount.value || 0 },
+  { key: 'invites', label: 'Pakvietimai', icon: 'mail' },
+  { key: 'employees', label: 'Darbuotojai', icon: 'users' },
+])
+
+const roleLinks = computed(() => [{ to: '/', label: 'Mano duomenys' }])
 
 // ── Users lookup ──
 const users = ref([])
@@ -706,11 +731,54 @@ h3 { margin: 0 0 14px; font-size: 15px; }
 
 .loading { color: var(--text); padding: 32px 0; text-align: center; font-size: 14px; }
 
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 20px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: clamp(18px, 3vw, 26px);
+  margin-bottom: 22px;
+  box-shadow: var(--shadow-sm);
+}
+
+@media (max-width: 768px) {
+  .hero-grid { grid-template-columns: 1fr; }
+}
+
+.hero-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  background: var(--accent-bg);
+  padding: 3px 10px;
+  border-radius: 99px;
+  margin-bottom: 10px;
+}
+
+.hero-sub { font-size: 13.5px; color: var(--text); margin-top: 6px; line-height: 1.55; }
+
+.hero-media-col { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+.hero-img { width: 100%; max-width: 100%; height: auto; aspect-ratio: 560 / 260; }
+
 /* ── Nav cards ── */
 .quick-nav {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 14px;
+}
+
+@media (max-width: 768px) {
+  .quick-nav { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 480px) {
+  .quick-nav { grid-template-columns: 1fr; }
 }
 
 .quick-card {

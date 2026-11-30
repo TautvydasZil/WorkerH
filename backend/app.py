@@ -13,7 +13,17 @@ load_dotenv(_base_dir / '.env')
 load_dotenv(_base_dir.parent / '.env')
 
 IS_PROD         = os.getenv('FLASK_ENV') == 'production'
-ALLOWED_ORIGINS = [o.strip() for o in os.getenv('ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',')]
+ALLOWED_ORIGINS = [
+    o.strip().rstrip('/')
+    for o in os.getenv(
+        'ALLOWED_ORIGINS',
+        'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5000,http://127.0.0.1:5000'
+    ).split(',')
+    if o.strip()
+]
+_frontend_url = os.getenv('FRONTEND_URL', '').strip().rstrip('/')
+if _frontend_url and _frontend_url not in ALLOWED_ORIGINS:
+    ALLOWED_ORIGINS.append(_frontend_url)
 
 LOG_LEVEL = logging.INFO if IS_PROD else logging.DEBUG
 logging.basicConfig(level=LOG_LEVEL, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
@@ -34,7 +44,13 @@ app.config['SESSION_COOKIE_SAMESITE']        = 'Lax'
 app.config['SESSION_COOKIE_HTTPONLY']        = True
 app.config['SESSION_COOKIE_SECURE']          = IS_PROD
 
-CORS(app, supports_credentials=True, origins=ALLOWED_ORIGINS)
+CORS(
+    app,
+    supports_credentials=True,
+    origins=ALLOWED_ORIGINS,
+    allow_headers=['Content-Type', 'Authorization'],
+    expose_headers=['X-Total-Count', 'X-Page', 'X-Per-Page', 'X-Total-Pages', 'Link', 'Location'],
+)
 
 from extensions import db, migrate, limiter
 db.init_app(app)
@@ -142,4 +158,5 @@ with app.app_context():
     seed_database(reset=False)
 
 if __name__ == '__main__':
-    app.run(debug=not IS_PROD)
+    port = int(os.getenv('PORT', '5000'))
+    app.run(host='0.0.0.0', port=port, debug=not IS_PROD)

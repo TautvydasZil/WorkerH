@@ -3,26 +3,59 @@ import secrets
 import logging
 from datetime import datetime, timedelta
 
-from flask import Blueprint, request, jsonify, session
+from flask import Blueprint, request, jsonify, session, g, make_response
 
 from extensions import db, limiter
 from models import User, Invite, PasswordResetToken
 from helpers import get_current_user, login_required, _validate_str, _validate_email
 from email_utils import send_password_reset_email
+from jwt_utils import (
+    ACCESS_TOKEN_EXPIRES,
+    create_access_token,
+    create_refresh_token,
+    decode_and_verify_token,
+    revoke_token_payload,
+    set_auth_cookies,
+    clear_auth_cookies,
+)
 
 logger = logging.getLogger('app')
 
 bp = Blueprint('auth', __name__, url_prefix='/api/auth')
 
 
-@bp.route('/register', methods=['POST'])
-def register():
-    data = request.json or {}
-    required = ['token', 'username', 'password', 'first_name', 'last_name']
-    if not all(k in data for k in required):
-        return jsonify({'error': 'Trūksta laukų'}), 400
+def _issue_auth_response(user, status_code=200):
+    access_token, access_claims = create_access_token(user)
+    refresh_token, _ = create_refresh_token(user)
+    body = {
+        **user.to_dict(),
+        'user': user.to_dict(),
+        'access_token': access_token,
+        'refresh_token': refresh_token,
+        'token_type': 'Bearer',
+        'expires_in': int(ACCESS_TOKEN_EXPIRES.total_seconds()),
+        'claims': {
+            'sub': access_claims['sub'],
+            'role': access_claims['role'],
+            'username': access_claims['username'],
+            'exp': access_claims['exp'],
+        },
+    }
+    resp = make_response(jsonify(body), status_code)
+    set_auth_cookies(resp, access_token, refresh_token)
+    return resp
 
-    invite = Invite.query.filter_by(token=data['token'], used=False).first()
+
+@bp.route('/register', methods=['POST'])
+@limiter.limit('20 per hour')
+def register():
+    data = request.get_json(silent=True) or {}
+    required = ['token', 'username', 'password', 'first_name', 'last_name']
+    if not isinstance(data, dict) or not all(k in data and str(data.get(k) or '').strip() != '' for k in required):
+        return jsonify({'error': 'Trūksta privalomų laukų (token, username, password, first_name, last_name)'}), 400
+
+    token = str(data['token']).strip()
+    invite = Invite.query.filter_by(token=token, used=False).first()
     if not invite:
         return jsonify({'error': 'Netinkama arba jau panaudota pakvietimo nuoroda'}), 400
     if invite.expires_at < datetime.utcnow():
@@ -34,16 +67,16 @@ def register():
         first_name = _validate_str(data.get('first_name'), 'Vardas', max_len=80)
         last_name  = _validate_str(data.get('last_name'), 'Pavardė', max_len=80)
     except ValueError as e:
-        return jsonify({'error': str(e)}), 400
+        return jsonify({'error': str(e)}), 422
 
     if not re.match(r'^[\w.\-]+$', username):
-        return jsonify({'error': 'Vartotojo vardas gali turėti tik raides, skaičius, taškus ir brūkšnelius'}), 400
+        return jsonify({'error': 'Vartotojo vardas gali turėti tik raides, skaičius, taškus ir brūkšnelius'}), 422
 
     if User.query.filter_by(username=username).first():
         return jsonify({'error': 'Toks vartotojo vardas jau užimtas'}), 409
 
     if invite.email and User.query.filter_by(email=invite.email).first():
-        return jsonify({'error': 'Ši el. pašto adresu paskyra jau egzistuoja'}), 409
+        return jsonify({'error': 'Šiuo el. pašto adresu paskyra jau egzistuoja'}), 409
 
     user = User(
         username=username,
@@ -56,8 +89,9 @@ def register():
     invite.used = True
     db.session.add(user)
     db.session.commit()
+    logger.info('New user registered via invite: %s (role=%s)', user.username, user.role)
 
-    return jsonify(user.to_dict()), 201
+    return _issue_auth_response(user, status_code=201)
 
 
 @bp.route('/invite/validate', methods=['GET'])
@@ -70,10 +104,10 @@ def validate_invite():
 
 
 @bp.route('/login', methods=['POST'])
-@limiter.limit('10 per minute; 50 per hour')
+@limiter.limit('30 per minute; 200 per hour')
 def login():
-    data = request.json or {}
-    if not all(k in data for k in ['username', 'password']):
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict) or not all(k in data for k in ['username', 'password']):
         return jsonify({'error': 'Trūksta laukų'}), 400
 
     username = str(data.get('username', '')).strip()[:80]
@@ -85,22 +119,80 @@ def login():
     if not user.is_active:
         return jsonify({'error': 'Ši paskyra yra išjungta'}), 403
 
-    session['user_id'] = user.id
-    logger.info('User %s logged in from %s', user.username, request.remote_addr)
-    return jsonify(user.to_dict())
+    logger.info('User %s logged in from %s (JWT issued)', user.username, request.remote_addr)
+    return _issue_auth_response(user, status_code=200)
+
+
+@bp.route('/refresh', methods=['POST'])
+def refresh():
+    data = request.get_json(silent=True) or {}
+    raw_refresh = None
+    if isinstance(data, dict) and data.get('refresh_token'):
+        raw_refresh = str(data.get('refresh_token')).strip()
+    elif request.headers.get('Authorization', '').lower().startswith('bearer '):
+        raw_refresh = request.headers.get('Authorization', '')[7:].strip()
+    elif request.cookies.get('refresh_token'):
+        raw_refresh = request.cookies.get('refresh_token')
+
+    if not raw_refresh:
+        return jsonify({'error': 'Trūksta atnaujinimo žetono (refresh_token)'}), 401
+
+    payload, err = decode_and_verify_token(raw_refresh, expected_type='refresh')
+    if err:
+        return jsonify({'error': err}), 401
+
+    user = db.session.get(User, int(payload['sub']))
+    if not user:
+        return jsonify({'error': 'Naudotojas nerastas'}), 401
+    if not user.is_active:
+        return jsonify({'error': 'Ši paskyra yra išjungta'}), 403
+
+    # Refresh token rotacija: senasis atnaujinimo žetonas įtraukiamas į juodąjį sąrašą
+    revoke_token_payload(payload)
+    logger.info('JWT refreshed for user %s (role=%s)', user.username, user.role)
+    return _issue_auth_response(user, status_code=200)
 
 
 @bp.route('/logout', methods=['POST'])
 def logout():
+    data = request.get_json(silent=True) or {}
+
+    access_raw = None
+    auth_header = request.headers.get('Authorization', '')
+    if auth_header.lower().startswith('bearer '):
+        access_raw = auth_header[7:].strip()
+    elif request.cookies.get('access_token'):
+        access_raw = request.cookies.get('access_token')
+
+    refresh_raw = None
+    if isinstance(data, dict) and data.get('refresh_token'):
+        refresh_raw = str(data.get('refresh_token')).strip()
+    elif request.cookies.get('refresh_token'):
+        refresh_raw = request.cookies.get('refresh_token')
+
+    if access_raw:
+        payload, _ = decode_and_verify_token(access_raw, expected_type='access', verify_exp=False)
+        if payload:
+            revoke_token_payload(payload)
+
+    if refresh_raw:
+        payload, _ = decode_and_verify_token(refresh_raw, expected_type='refresh', verify_exp=False)
+        if payload:
+            revoke_token_payload(payload)
+
     session.pop('user_id', None)
-    return jsonify({'message': 'Atsijungta'})
+    resp = make_response(jsonify({'message': 'Sėkmingai atsijungta, žetonai atšaukti'}), 200)
+    clear_auth_cookies(resp)
+    return resp
 
 
 @bp.route('/me', methods=['GET'])
 def me():
     user = get_current_user()
     if not user:
-        return jsonify({'error': 'Nesate prisijungęs'}), 401
+        status = 403 if getattr(g, 'auth_forbidden', False) else 401
+        msg = getattr(g, 'auth_error', None) or 'Nesate prisijungęs'
+        return jsonify({'error': msg}), status
     return jsonify(user.to_dict())
 
 

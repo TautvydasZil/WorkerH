@@ -82,7 +82,8 @@
 
         <!-- Lunch break toggle -->
         <div class="lunch-row">
-          <span class="lunch-label-text">Pietų pertrauka</span>
+          <label for="lunch-chk" class="lunch-label-text">Pietų pertrauka</label>
+          <input id="lunch-chk" v-model="lunchEnabled" type="checkbox" class="lunch-checkbox" />
           <button type="button" class="toggle-switch" :class="{ on: lunchEnabled }" @click="lunchEnabled = !lunchEnabled" :aria-pressed="lunchEnabled">
             <span class="toggle-option left" :class="{ active: !lunchEnabled }">Ne</span>
             <span class="toggle-knob" />
@@ -90,9 +91,10 @@
           </button>
         </div>
         <div v-if="lunchEnabled" class="lunch-duration-row">
-          <label class="lunch-duration-label">Pertraukos trukmė</label>
+          <label for="lunch-minutes-input" class="lunch-duration-label">Pertraukos trukmė</label>
           <div class="lunch-duration">
             <input
+              id="lunch-minutes-input"
               v-model.number="form.lunch_break"
               type="number"
               min="1"
@@ -115,8 +117,8 @@
         </div>
 
         <div class="field">
-          <label>Pastabos <span class="optional">(neprivaloma)</span></label>
-          <input v-model="form.notes" type="text" placeholder="Komentarą palikti čia..." />
+          <label for="hours-notes-textarea">Pastabos <span class="optional">(neprivaloma)</span></label>
+          <textarea id="hours-notes-textarea" v-model="form.notes" rows="2" placeholder="Atliktų darbų komentaras..."></textarea>
         </div>
 
         <p v-if="error" class="error">{{ error }}</p>
@@ -413,7 +415,7 @@ label { font-size: 13px; font-weight: 500; color: var(--text-h); }
 
 .optional { font-weight: 400; color: var(--text); }
 
-input[type="date"], input[type="text"], input[type="number"], select {
+input[type="date"], input[type="text"], input[type="number"], select, textarea {
   padding: 9px 12px;
   border: 1.5px solid var(--border);
   border-radius: var(--radius-sm);
@@ -424,7 +426,15 @@ input[type="date"], input[type="text"], input[type="number"], select {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-input:focus, select:focus {
+textarea { resize: vertical; min-height: 62px; }
+
+.lunch-checkbox {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+input:focus, select:focus, textarea:focus {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-ring);

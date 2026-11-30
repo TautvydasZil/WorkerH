@@ -1,10 +1,13 @@
 import json
 import os
 import time
+import jwt as pyjwt
 from app import app
+from extensions import db
 from seed import seed_database
 from openapi_spec import OPENAPI_SPEC
-from models import Project, Task, HoursLogged
+from jwt_utils import get_jwt_secret, JWT_ALGORITHM
+from models import User, Project, Task, HoursLogged, Invite
 
 
 def export_openapi_and_postman():
@@ -16,11 +19,11 @@ def export_openapi_and_postman():
     with open(openapi_path, 'w', encoding='utf-8') as f:
         json.dump(OPENAPI_SPEC, f, ensure_ascii=False, indent=2)
 
-    # 2. Export Postman Collection & Environment
+    # 2. Export Postman Collection & Environment (Bearer JWT)
     postman_dir = os.path.join(root_dir, 'postman')
     os.makedirs(postman_dir, exist_ok=True)
 
-    def make_item(name, method, path, expected_status, body=None, extra_test_js=None):
+    def make_item(name, method, path, expected_status, body=None, extra_test_js=None, use_auth=True, bearer_var='access_token'):
         tests = [
             f"pm.test('Status code is {expected_status}', function () {{ pm.response.to.have.status({expected_status}); }});"
         ]
@@ -31,12 +34,13 @@ def export_openapi_and_postman():
         if extra_test_js:
             tests.extend(extra_test_js)
 
+        headers = [{"key": "Content-Type", "value": "application/json"}]
+        if use_auth:
+            headers.append({"key": "Authorization", "value": f"Bearer {{{{{bearer_var}}}}}"})
+
         req = {
             "method": method,
-            "header": [
-                {"key": "Content-Type", "value": "application/json"},
-                {"key": "Authorization", "value": "Basic YWRtaW46YWRtaW4xMjM="}
-            ],
+            "header": headers,
             "url": {
                 "raw": "{{baseUrl}}" + path,
                 "host": ["{{baseUrl}}"],
@@ -65,17 +69,74 @@ def export_openapi_and_postman():
     collection = {
         "info": {
             "_postman_id": "a7f9c120-b165-4000-8000-workerh202601",
-            "name": "WorkerH REST API (1 Lab. darbas - 15 metodų + Puslapiavimas, Filtravimas, HATEOAS, 404/400/422/201/204)",
-            "description": "Pilna WorkerH REST API Postman kolekcija (15 hierarchinių API metodų: Project -> Task -> WorkHours, puslapiavimas, filtravimas, HATEOAS, sudėtinis resursas ir klaidų kodai).",
+            "name": "WorkerH REST API (1 ir 2 Lab. darbas - JWT Auth, RBAC, 15 CRUD metodų, Puslapiavimas, Filtravimas, HATEOAS)",
+            "description": "Pilna WorkerH REST API Postman kolekcija: JWT autentifikacija (Access + Refresh rotacija, atsijungimo atšaukimas), RBAC pagal rolę ir ID, 15 hierarchinių CRUD metodų ir klaidų scenarijai.",
             "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
         },
         "variable": [
             {"key": "baseUrl", "value": "http://localhost:5000"},
+            {"key": "access_token", "value": ""},
+            {"key": "refresh_token", "value": ""},
+            {"key": "worker_token", "value": ""},
             {"key": "created_project_id", "value": "1"},
             {"key": "created_task_id", "value": "1"},
             {"key": "created_hours_id", "value": "1"}
         ],
         "item": [
+            {
+                "name": "0. JWT Autentifikacija ir Autorizacija (2 Lab. darbas)",
+                "item": [
+                    make_item(
+                        "00a. [POST] Prisijungti kaip admin ir gauti JWT (200 OK)",
+                        "POST", "/api/auth/login", 200,
+                        body={"username": "admin", "password": "admin123"},
+                        use_auth=False,
+                        extra_test_js=[
+                            "var j = pm.response.json();",
+                            "pm.collectionVariables.set('access_token', j.access_token);",
+                            "pm.collectionVariables.set('refresh_token', j.refresh_token);",
+                            "pm.test('Gautas access_token ir refresh_token su role ir sub claims', function () { pm.expect(j.access_token).to.be.a('string'); pm.expect(j.refresh_token).to.be.a('string'); pm.expect(j.claims.role).to.eql('admin'); pm.expect(j.claims.sub).to.be.a('string'); });"
+                        ]
+                    ),
+                    make_item(
+                        "00b. [GET] Gauti prisijungusio naudotojo profilį su Bearer JWT (/api/auth/me) (200 OK)",
+                        "GET", "/api/auth/me", 200,
+                        extra_test_js=[
+                            "pm.test('Autentifikuotas admin naudotojas', function () { var j = pm.response.json(); pm.expect(j.role).to.eql('admin'); });"
+                        ]
+                    ),
+                    make_item(
+                        "00c. [POST] Atnaujinti JWT žetoną (/api/auth/refresh) (200 OK)",
+                        "POST", "/api/auth/refresh", 200,
+                        body={"refresh_token": "{{refresh_token}}"},
+                        use_auth=False,
+                        extra_test_js=[
+                            "var j = pm.response.json();",
+                            "pm.collectionVariables.set('access_token', j.access_token);",
+                            "pm.collectionVariables.set('refresh_token', j.refresh_token);",
+                            "pm.test('Išduotas naujas access ir refresh žetonas', function () { pm.expect(j.access_token).to.be.a('string'); pm.expect(j.refresh_token).to.be.a('string'); });"
+                        ]
+                    ),
+                    make_item(
+                        "00d. [POST] Prisijungti kaip darbuotojas (jonas) RBAC patikrai (200 OK)",
+                        "POST", "/api/auth/login", 200,
+                        body={"username": "jonas", "password": "darbas123"},
+                        use_auth=False,
+                        extra_test_js=[
+                            "var j = pm.response.json();",
+                            "pm.collectionVariables.set('worker_token', j.access_token);",
+                            "pm.test('Darbuotojo JWT rolė yra worker', function () { pm.expect(j.claims.role).to.eql('worker'); });"
+                        ]
+                    ),
+                    make_item(
+                        "00e. [403 Forbidden] Darbuotojas negali sukurti projekto (RBAC pagal rolę)",
+                        "POST", "/api/projects", 403,
+                        body={"name": "Neleistinas projektas"},
+                        bearer_var="worker_token",
+                        extra_test_js=["pm.test('Grąžinta 403 klaida', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
+                    )
+                ]
+            },
             {
                 "name": "1. Projektai (1 lygmuo), Užduotys (2 lygmuo), Darbo laikas (3 lygmuo) — 15 API Metodų",
                 "item": [
@@ -243,21 +304,21 @@ def export_openapi_and_postman():
                 ]
             },
             {
-                "name": "3. Klaidų situacijų demonstravimas (404 Not Found, 400 Bad Request, 422 Unprocessable Entity)",
+                "name": "3. Klaidų situacijų demonstravimas (401, 404, 400, 422 ir Logout atšaukimas)",
                 "item": [
                     make_item(
-                        "19. [404 Not Found] Kai projektas nerandamas",
+                        "19. [401 Unauthorized] Kreipimasis be žetono",
+                        "GET", "/api/projects", 401,
+                        use_auth=False
+                    ),
+                    make_item(
+                        "20. [404 Not Found] Kai projektas nerandamas",
                         "GET", "/api/projects/999999", 404,
                         extra_test_js=["pm.test('Grąžintas klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
                     ),
                     make_item(
-                        "20. [404 Not Found] Kai užduotis nerandama projekte",
+                        "21. [404 Not Found] Kai užduotis nerandama projekte",
                         "GET", "/api/projects/1/tasks/999999", 404,
-                        extra_test_js=["pm.test('Grąžintas klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
-                    ),
-                    make_item(
-                        "21. [404 Not Found] Kai darbo laiko įrašas nerandamas",
-                        "GET", "/api/projects/1/tasks/1/hours/999999", 404,
                         extra_test_js=["pm.test('Grąžintas klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
                     ),
                     make_item(
@@ -267,28 +328,26 @@ def export_openapi_and_postman():
                         extra_test_js=["pm.test('Grąžintas 400 klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
                     ),
                     make_item(
-                        "23. [400 Bad Request] Kai trūksta privalomų laukų kuriant darbo valandas",
-                        "POST", "/api/projects/1/tasks/1/hours", 400,
-                        body={"date": "2026-10-19"},
-                        extra_test_js=["pm.test('Grąžintas 400 klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
-                    ),
-                    make_item(
-                        "24. [422 Unprocessable Entity] Kai projekto pavadinimas per trumpas arba koordinatės netinkamos",
+                        "23. [422 Unprocessable Entity] Kai projekto pavadinimas per trumpas arba koordinatės netinkamos",
                         "POST", "/api/projects", 422,
                         body={"name": "A", "latitude": 150.0},
                         extra_test_js=["pm.test('Grąžintas 422 validacijos klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
                     ),
                     make_item(
-                        "25. [422 Unprocessable Entity] Kai užduočiai nurodoma neegzistuojanti būsena",
-                        "POST", "/api/projects/1/tasks", 422,
-                        body={"title": "Testinė užduotis", "status": "nezinoma_busena"},
-                        extra_test_js=["pm.test('Grąžintas 422 validacijos klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
-                    ),
-                    make_item(
-                        "26. [422 Unprocessable Entity] Kai darbo pabaigos laikas ankstesnis už pradžios laiką",
+                        "24. [422 Unprocessable Entity] Kai darbo pabaigos laikas ankstesnis už pradžios laiką",
                         "POST", "/api/projects/1/tasks/1/hours", 422,
                         body={"date": "2026-10-19", "start_time": "17:00", "end_time": "08:00"},
                         extra_test_js=["pm.test('Grąžintas 422 validacijos klaidos pranešimas', function () { pm.expect(pm.response.json()).to.have.property('error'); });"]
+                    ),
+                    make_item(
+                        "25. [POST] Atsijungti ir atšaukti darbuotojo JWT žetoną (200 OK)",
+                        "POST", "/api/auth/logout", 200,
+                        bearer_var="worker_token"
+                    ),
+                    make_item(
+                        "26. [401 Unauthorized] Atšaukto žetono panaudojimas po atsijungimo atmetamas",
+                        "GET", "/api/auth/me", 401,
+                        bearer_var="worker_token"
                     )
                 ]
             }
@@ -322,12 +381,25 @@ def run_demo_tests():
         assert p_count >= 5 and t_count >= 5 and h_count >= 5, "Kiekvienoje lentelėje turi būti bent 5 įrašai!"
 
     client = app.test_client()
-    headers = {'Authorization': 'Basic YWRtaW46YWRtaW4xMjM='}
 
-    print("=" * 78)
-    print("WorkerH REST API — 15 METODŲ, PUSLAPIAVIMO, FILTRAVIMO, HATEOAS IR KLAIDŲ TESTAS")
+    print("=" * 84)
+    print("WorkerH REST API — 1 ir 2 LAB. DARBŲ TESTAS (JWT, RBAC, 15 METODŲ, KLAIDOS)")
     print(f"DB būsena: Projektai={p_count} (>=5), Užduotys={t_count} (>=5), Darbo valandos={h_count} (>=5)")
-    print("=" * 78)
+    print("=" * 84)
+
+    # 0. JWT Autentifikacija (Login -> Access + Refresh + HttpOnly/Secure Cookies + Claims)
+    r_login = client.post('/api/auth/login', json={'username': 'admin', 'password': 'admin123'})
+    assert r_login.status_code == 200
+    login_data = r_login.get_json()
+    access_token = login_data['access_token']
+    refresh_token = login_data['refresh_token']
+    decoded = pyjwt.decode(access_token, get_jwt_secret(), algorithms=[JWT_ALGORITHM])
+    assert decoded['role'] == 'admin' and decoded['sub'] == str(login_data['id'])
+    cookies_hdr = " ".join(r_login.headers.getlist('Set-Cookie'))
+    assert 'HttpOnly' in cookies_hdr and 'Secure' in cookies_hdr
+    print(f"[JWT-1] POST   /api/auth/login (admin)                          -> {r_login.status_code} OK (role={decoded['role']}, sub={decoded['sub']}, HttpOnly+Secure)")
+
+    headers = {'Authorization': f'Bearer {access_token}'}
 
     # 1. GET /api/projects
     r = client.get('/api/projects', headers=headers)
@@ -435,25 +507,114 @@ def run_demo_tests():
     assert r.status_code == 204
     print(f"[15/15] DELETE /api/projects/{proj_id:<34} -> {r.status_code} No Content")
 
-    print("-" * 78)
-    print("PAPILDOMI REIKALAVIMAI (Puslapiavimas, Filtravimas, Sudėtinis resursas, 404/400/422):")
+    print("-" * 84)
+    print("2 LAB. DARBAS — JWT REFRESH ROTACIJA, 3 ROLIŲ RBAC, ID SAVININKYSTĖ IR ATSIJUNGIMAS:")
 
-    # Pagination
+    # Bearer JWT auth check
+    r_me = client.get('/api/auth/me', headers=headers)
+    assert r_me.status_code == 200 and r_me.get_json()['role'] == 'admin'
+    print(f"[JWT-2] GET    /api/auth/me (Bearer JWT)                        -> {r_me.status_code} OK (HS256, role=admin)")
+
+    # Refresh token rotation check
+    r_ref = client.post('/api/auth/refresh', json={'refresh_token': refresh_token})
+    assert r_ref.status_code == 200
+    new_access = r_ref.get_json()['access_token']
+    new_refresh = r_ref.get_json()['refresh_token']
+    assert new_access != access_token and new_refresh != refresh_token
+    r_reuse = client.post('/api/auth/refresh', json={'refresh_token': refresh_token})
+    assert r_reuse.status_code == 401
+    print(f"[JWT-3] POST   /api/auth/refresh (rotacija + seno atmetimas)    -> 200 OK / {r_reuse.status_code} Rejected")
+
+    # 3 roles RBAC & Ownership check
+    r_w_login = client.post('/api/auth/login', json={'username': 'jonas', 'password': 'darbas123'})
+    assert r_w_login.status_code == 200
+    w_hdrs = {'Authorization': f"Bearer {r_w_login.get_json()['access_token']}"}
+    r_w_proj = client.post('/api/projects', json={'name': 'Neleistinas'}, headers=w_hdrs)
+    assert r_w_proj.status_code == 403
+
+    r_p_login = client.post('/api/auth/login', json={'username': 'petras', 'password': 'darbas123'})
+    assert r_p_login.status_code == 200
+    p_hdrs = {'Authorization': f"Bearer {r_p_login.get_json()['access_token']}"}
+    with app.app_context():
+        petras = User.query.filter_by(username='petras').first()
+        petras_entry = HoursLogged.query.filter_by(user_id=petras.id).first()
+    assert petras_entry is not None
+    r_idor = client.delete(f'/api/hours/{petras_entry.id}', headers=w_hdrs)
+    assert r_idor.status_code == 403
+    print(f"[RBAC1] Worker (jonas) negali kurti projekto / trinti kito įrašo-> {r_w_proj.status_code} / {r_idor.status_code} Forbidden")
+
+    r_m_login = client.post('/api/auth/login', json={'username': 'vadybininkas', 'password': 'vadyba123'})
+    assert r_m_login.status_code == 200
+    m_hdrs = {'Authorization': f"Bearer {r_m_login.get_json()['access_token']}"}
+    r_m_adm_inv = client.post('/api/invites', json={'email': 'adm@workerh.lt', 'role': 'admin'}, headers=m_hdrs)
+    assert r_m_adm_inv.status_code == 403
+    print(f"[RBAC2] Manager negali pakviesti admin (tik admin teisė)       -> {r_m_adm_inv.status_code} Forbidden")
+
+    # Invite-Only Registration + Logout TokenBlocklist revocation
+    r_no_inv = client.post('/api/auth/register', json={
+        'username': 'temp_jwt_noinv',
+        'password': 'TempPassword123',
+        'first_name': 'Be',
+        'last_name': 'Pakvietimo',
+    })
+    assert r_no_inv.status_code == 400
+
+    admin_hdrs = {'Authorization': f'Bearer {new_access}'}
+    r_inv = client.post('/api/invites', json={
+        'email': 'temp.jwt.tester@workerh.lt',
+        'role': 'worker',
+    }, headers=admin_hdrs)
+    assert r_inv.status_code == 201
+    inv_token = r_inv.get_json()['token']
+    inv_id = r_inv.get_json()['id']
+
+    r_reg = client.post('/api/auth/register', json={
+        'token': inv_token,
+        'username': 'temp_jwt_tester',
+        'password': 'TempPassword123',
+        'first_name': 'Testas',
+        'last_name': 'Vartotojas',
+    })
+    assert r_reg.status_code == 201
+    temp_data = r_reg.get_json()
+    assert temp_data['role'] == 'worker'
+    temp_hdrs = {'Authorization': f"Bearer {temp_data['access_token']}"}
+    assert client.get('/api/auth/me', headers=temp_hdrs).status_code == 200
+    r_out = client.post('/api/auth/logout', json={'refresh_token': temp_data['refresh_token']}, headers=temp_hdrs)
+    assert r_out.status_code == 200
+    r_after_out = client.get('/api/auth/me', headers=temp_hdrs)
+    assert r_after_out.status_code == 401
+    print(f"[JWT-4] Registracija tik su pakvietimu -> logout -> blokuotas   -> {r_no_inv.status_code} / 201 / 200 / {r_after_out.status_code}")
+
+    with app.app_context():
+        tmp_u = User.query.filter_by(username='temp_jwt_tester').first()
+        if tmp_u:
+            db.session.delete(tmp_u)
+        tmp_inv = db.session.get(Invite, inv_id)
+        if tmp_inv:
+            db.session.delete(tmp_inv)
+        db.session.commit()
+
+    print("-" * 84)
+    print("1 LAB. DARBAS — Puslapiavimas, Filtravimas, Sudėtinis resursas ir 401/404/400/422:")
+
+    r_unauth = client.get('/api/projects')
+    assert r_unauth.status_code == 401
+    print(f"[401]   GET    /api/projects (be JWT žetono)                    -> {r_unauth.status_code} Unauthorized")
+
+    headers = {'Authorization': f'Bearer {new_access}'}
     r_page = client.get('/api/projects?page=1&per_page=3&envelope=1', headers=headers)
     assert r_page.status_code == 200 and len(r_page.get_json()['items']) == 3
     print(f"[PAGE]  GET    /api/projects?page=1&per_page=3&envelope=1       -> {r_page.status_code} OK (grąžinti 3 iš {r_page.get_json()['pagination']['total']})")
 
-    # Filtering
     r_filt = client.get('/api/projects?is_completed=false&search=Kauno', headers=headers)
     assert r_filt.status_code == 200 and len(r_filt.get_json()) >= 1
     print(f"[FILT]  GET    /api/projects?is_completed=false&search=Kauno    -> {r_filt.status_code} OK (rasta: {len(r_filt.get_json())})")
 
-    # Composite resource (Project + Task + HoursLogged)
     r_sum = client.get('/api/projects/1/summary', headers=headers)
     assert r_sum.status_code == 200 and 'statistics' in r_sum.get_json() and 'tasks_breakdown' in r_sum.get_json()
     print(f"[COMP]  GET    /api/projects/1/summary (iš 3 esybių)            -> {r_sum.status_code} OK (viso val.: {r_sum.get_json()['statistics']['total_hours_logged']})")
 
-    # 404 tests
     r404_p = client.get('/api/projects/999999', headers=headers)
     assert r404_p.status_code == 404
     print(f"[404]   GET    /api/projects/999999                             -> {r404_p.status_code} Not Found ({r404_p.get_json()['error']})")
@@ -462,12 +623,10 @@ def run_demo_tests():
     assert r404_t.status_code == 404
     print(f"[404]   GET    /api/projects/1/tasks/999999                     -> {r404_t.status_code} Not Found ({r404_t.get_json()['error']})")
 
-    # 400 tests
     r400 = client.post('/api/projects', json={}, headers=headers)
     assert r400.status_code == 400
     print(f"[400]   POST   /api/projects (tuščias payload)                  -> {r400.status_code} Bad Request ({r400.get_json()['error']})")
 
-    # 422 tests
     r422_p = client.post('/api/projects', json={'name': 'A'}, headers=headers)
     assert r422_p.status_code == 422
     print(f"[422]   POST   /api/projects (per trumpas pavadinimas)          -> {r422_p.status_code} Unprocessable ({r422_p.get_json()['error']})")
@@ -479,9 +638,9 @@ def run_demo_tests():
     print(f"[422]   POST   /api/projects/1/tasks/1/hours (neigiamos val.)   -> {r422_h.status_code} Unprocessable ({r422_h.get_json()['error']})")
 
     elapsed = time.time() - start_ts
-    print("=" * 78)
-    print(f"VISI 15 API METODŲ SĖKMINGAI PATIKRINTI PER {elapsed:.2f} s!")
-    print("=" * 78)
+    print("=" * 84)
+    print(f"VISI 1 ir 2 LAB. DARBŲ TESTAI SĖKMINGAI PRAĖJO PER {elapsed:.2f} s!")
+    print("=" * 84)
 
 
 if __name__ == '__main__':

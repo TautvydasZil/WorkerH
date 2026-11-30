@@ -33,11 +33,17 @@ OPENAPI_SPEC = {
     ],
     "components": {
         "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": "JWT Access žetonas (HS256), kuriame saugomas naudotojo ID (sub) ir rolė (role)"
+            },
             "cookieAuth": {
                 "type": "apiKey",
                 "in": "cookie",
-                "name": "session",
-                "description": "Sesijos slapukas, gaunamas prisijungus per POST /api/auth/login"
+                "name": "access_token",
+                "description": "HttpOnly + Secure JWT access_token slapukas, nustatomas prisijungus"
             },
             "basicAuth": {
                 "type": "http",
@@ -157,10 +163,30 @@ OPENAPI_SPEC = {
                     "reviewed_by": {"type": "integer", "nullable": True, "example": 2},
                     "reviewed_at": {"type": "string", "format": "date-time", "nullable": True}
                 }
+            },
+            "AuthTokenResponse": {
+                "type": "object",
+                "properties": {
+                    "user": {"$ref": "#/components/schemas/User"},
+                    "access_token": {"type": "string", "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."},
+                    "refresh_token": {"type": "string", "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."},
+                    "token_type": {"type": "string", "example": "Bearer"},
+                    "expires_in": {"type": "integer", "example": 900},
+                    "claims": {
+                        "type": "object",
+                        "properties": {
+                            "sub": {"type": "string", "example": "1"},
+                            "role": {"type": "string", "example": "admin"},
+                            "username": {"type": "string", "example": "admin"},
+                            "exp": {"type": "integer", "example": 1796030000}
+                        }
+                    }
+                }
             }
         }
     },
     "security": [
+        {"bearerAuth": []},
         {"cookieAuth": []},
         {"basicAuth": []}
     ],
@@ -502,10 +528,41 @@ OPENAPI_SPEC = {
         # ====================================================================
         # KITI SISTEMOS API METODAI (Auth, Leave, Users, Invites, Hours)
         # ====================================================================
+        "/api/auth/register": {
+            "post": {
+                "tags": ["Autentifikacija (Auth)"],
+                "summary": "Užsiregistruoti naudojant administratoriaus / vadybininko pakvietimo žetoną",
+                "security": [],
+                "requestBody": {
+                    "required": True,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "required": ["token", "username", "password", "first_name", "last_name"],
+                                "properties": {
+                                    "token": {"type": "string", "description": "Privalomas pakvietimo žetonas iš /api/invites", "example": "demo-invite-token-workerh-2026"},
+                                    "username": {"type": "string", "example": "naujas_vartotojas"},
+                                    "password": {"type": "string", "example": "Slaptazodis123"},
+                                    "first_name": {"type": "string", "example": "Vardenis"},
+                                    "last_name": {"type": "string", "example": "Pavardenis"}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {"description": "Naudotojas sukurtas ir išduoti JWT žetonai", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuthTokenResponse"}}}},
+                    "400": {"description": "Trūksta pakvietimo žetono / laukų arba pakvietimas negalioja"},
+                    "409": {"description": "Vartotojo vardas arba el. paštas jau užimtas"},
+                    "422": {"description": "Validacijos klaida"}
+                }
+            }
+        },
         "/api/auth/login": {
             "post": {
                 "tags": ["Autentifikacija (Auth)"],
-                "summary": "Prisijungti prie sistemos",
+                "summary": "Prisijungti prie sistemos (išduoda Access ir Refresh JWT žetonus)",
                 "security": [],
                 "requestBody": {
                     "required": True,
@@ -523,19 +580,56 @@ OPENAPI_SPEC = {
                     }
                 },
                 "responses": {
-                    "200": {"description": "Sėkmingai prisijungta", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/User"}}}},
+                    "200": {"description": "Sėkmingai prisijungta, grąžinti JWT žetonai ir nustatyti HttpOnly/Secure slapukai", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuthTokenResponse"}}}},
                     "400": {"description": "Trūksta laukų"},
                     "401": {"description": "Neteisingi prisijungimo duomenys"},
                     "403": {"description": "Paskyra išjungta"}
                 }
             }
         },
+        "/api/auth/refresh": {
+            "post": {
+                "tags": ["Autentifikacija (Auth)"],
+                "summary": "Atnaujinti JWT žetonus (Refresh Token rotacija)",
+                "security": [],
+                "requestBody": {
+                    "required": False,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "refresh_token": {"type": "string", "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."}
+                                }
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {"description": "Išduoti nauji Access ir Refresh JWT žetonai, senasis Refresh žetonas atšauktas", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AuthTokenResponse"}}}},
+                    "401": {"description": "Netinkamas, pasibaigęs arba jau atšauktas atnaujinimo žetonas"}
+                }
+            }
+        },
         "/api/auth/logout": {
             "post": {
                 "tags": ["Autentifikacija (Auth)"],
-                "summary": "Atsijungti nuo sistemos",
+                "summary": "Atsijungti ir įtraukti Access/Refresh JWT žetonus į TokenBlocklist",
+                "requestBody": {
+                    "required": False,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "refresh_token": {"type": "string"}
+                                }
+                            }
+                        }
+                    }
+                },
                 "responses": {
-                    "200": {"description": "Atsijungta", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MessageResponse"}}}}
+                    "200": {"description": "Atsijungta, žetonai atšaukti", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/MessageResponse"}}}}
                 }
             }
         },

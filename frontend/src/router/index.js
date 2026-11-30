@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import API from '../api'
+import API, { clearTokens } from '../api'
 
 const routes = [
   { path: '/login', component: () => import('../views/LoginView.vue') },
@@ -8,23 +8,23 @@ const routes = [
   {
     path: '/',
     component: () => import('../views/DashboardView.vue'),
-    meta: { requiresAuth: true, allowedRoles: ['worker', 'manager'] }
+    meta: { requiresAuth: true, allowedRoles: ['worker', 'manager'] },
   },
   {
     path: '/manager',
     component: () => import('../views/ManagerView.vue'),
-    meta: { requiresAuth: true, allowedRoles: ['manager'] }
+    meta: { requiresAuth: true, allowedRoles: ['manager'] },
   },
   {
     path: '/admin',
     component: () => import('../views/AdminView.vue'),
-    meta: { requiresAuth: true, allowedRoles: ['admin'] }
-  }
+    meta: { requiresAuth: true, allowedRoles: ['admin'] },
+  },
 ]
 
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes,
 })
 
 router.beforeEach(async (to) => {
@@ -33,7 +33,10 @@ router.beforeEach(async (to) => {
   try {
     const res = await API.get('/auth/me')
     const role = res.data?.role
-    if (!role) return '/login'
+    if (!role) {
+      clearTokens()
+      return '/login'
+    }
 
     if (to.meta.allowedRoles && !to.meta.allowedRoles.includes(role)) {
       if (role === 'admin') return '/admin'
@@ -43,6 +46,7 @@ router.beforeEach(async (to) => {
 
     return true
   } catch {
+    clearTokens()
     return '/login'
   }
 })

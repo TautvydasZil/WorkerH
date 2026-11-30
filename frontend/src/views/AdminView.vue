@@ -1,74 +1,86 @@
 <template>
   <ConfirmDialog ref="confirmDialog" />
-  <div class="dashboard">
-    <header class="topbar">
-      <ThemeToggle />
-      <span class="app-name">Darbuotojų Apskaita — Administravimas</span>
-      <nav class="tabs">
-        <button :class="['tab', { active: activeTab === 'invites' }]" @click="activeTab = 'invites'">Pakvietimai</button>
-        <button :class="['tab', { active: activeTab === 'users' }]" @click="activeTab = 'users'">Naudotojai</button>
-        <button :class="['tab', { active: activeTab === 'projects' }]" @click="activeTab = 'projects'">Projektai</button>
-      </nav>
-      <div class="user-area">
-        <span class="username">{{ user?.first_name }} {{ user?.last_name }}</span>
-        
-        <button class="logout-btn" @click="logout">Atsijungti</button>
-      </div>
-    </header>
+  <AppLayout
+    :user="user"
+    subtitle="Sistemos administravimas"
+    :navItems="navItems"
+    :activeTab="activeTab"
+    defaultTab="invites"
+    :roleLinks="roleLinks"
+    @update:activeTab="activeTab = $event"
+    @logout="logout"
+  >
+    <template v-if="activeTab === 'projects'">
+      <ProjectsPanel />
+    </template>
 
-    <main class="content">
-      <template v-if="activeTab === 'projects'">
-        <ProjectsPanel />
-      </template>
-
-      <template v-else-if="activeTab === 'users'">
-        <h2>Naudotojų paskyrų valdymas</h2>
-        <div v-if="usersLoading" class="loading">Kraunama…</div>
-        <div v-else>
-          <p v-if="!users.length" class="empty">Naudotojų nėra.</p>
-          <div v-else class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Vardas Pavardė</th><th>El. paštas</th><th>Rolė</th><th>Būsena</th><th>Veiksmai</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="u in users" :key="u.id">
-                  <td>{{ u.first_name }} {{ u.last_name }} ({{ u.username }})</td>
-                  <td>{{ u.email || '—' }}</td>
-                  <td>{{ roleLabel(u.role) }}</td>
-                  <td>
-                    <span :class="['badge', u.is_active ? 'used' : 'expired']">
-                      {{ u.is_active ? 'Aktyvi' : 'Užblokuota' }}
-                    </span>
-                  </td>
-                  <td>
-                    <button v-if="u.is_active && u.id !== user?.id && u.role !== 'admin'" class="revoke-btn" @click="toggleUserStatus(u, false)">
-                      Blokuoti
-                    </button>
-                    <button v-else-if="!u.is_active" class="copy-btn" style="padding:4px 11px;font-size:12px" @click="toggleUserStatus(u, true)">
-                      Aktyvuoti
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+    <template v-else-if="activeTab === 'users'">
+      <h2>Naudotojų paskyrų valdymas</h2>
+      <div v-if="usersLoading" class="loading"><span class="wh-spinner"></span> Kraunama…</div>
+      <div v-else>
+        <p v-if="!users.length" class="empty">Naudotojų nėra.</p>
+        <div v-else class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Vardas Pavardė</th><th>El. paštas</th><th>Rolė</th><th>Būsena</th><th>Veiksmai</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="u in users" :key="u.id">
+                <td>{{ u.first_name }} {{ u.last_name }} ({{ u.username }})</td>
+                <td>{{ u.email || '—' }}</td>
+                <td>{{ roleLabel(u.role) }}</td>
+                <td>
+                  <span :class="['badge', u.is_active ? 'used' : 'expired']">
+                    {{ u.is_active ? 'Aktyvi' : 'Užblokuota' }}
+                  </span>
+                </td>
+                <td>
+                  <button v-if="u.is_active && u.id !== user?.id && u.role !== 'admin'" class="revoke-btn" @click="toggleUserStatus(u, false)">
+                    Blokuoti
+                  </button>
+                  <button v-else-if="!u.is_active" class="copy-btn" style="padding:4px 11px;font-size:12px" @click="toggleUserStatus(u, true)">
+                    Aktyvuoti
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </template>
+      </div>
+    </template>
 
-      <template v-else>
+    <template v-else>
+      <section class="hero-grid">
+        <div>
+          <span class="hero-eyebrow">Administratoriaus aplinka</span>
+          <h2>Pakvietimai ir sistemos priežiūra</h2>
+          <p class="hero-sub">
+            Siųskite pakvietimus el. paštu, keiskite naudotojų roles bei administruokite projektų, užduočių ir darbo valandų hierarchiją.
+          </p>
+        </div>
+        <div class="hero-media-col">
+          <img
+            src="/images/workerh-hero.svg"
+            alt="WorkerH administravimo ir projektų valdymo iliustracija"
+            width="560"
+            height="260"
+            class="hero-img"
+          />
+        </div>
+      </section>
+
       <h2>Pakviesti vartotoją</h2>
 
       <div class="form-card">
         <form @submit.prevent="createInvite">
           <div class="invite-row">
             <div class="field">
-              <label>El. paštas (informaciniam)</label>
-              <input v-model="inviteEmail" type="email" placeholder="darbuotojas@imone.lt" required />
+              <label for="adm-inv-email">El. paštas</label>
+              <input id="adm-inv-email" v-model="inviteEmail" type="email" placeholder="darbuotojas@imone.lt" required />
             </div>
             <div class="field field-role">
-              <label>Vaidmuo</label>
-              <select v-model="inviteRole">
+              <label for="adm-inv-role">Vaidmuo</label>
+              <select id="adm-inv-role" v-model="inviteRole">
                 <option value="worker">Darbuotojas</option>
                 <option value="manager">Vadybininkas</option>
                 <option value="admin">Administratorius</option>
@@ -94,7 +106,7 @@
       </div>
 
       <h2>Laukiantys pakvietimai</h2>
-      <div v-if="invitesLoading" class="loading">Kraunama…</div>
+      <div v-if="invitesLoading" class="loading"><span class="wh-spinner"></span> Kraunama…</div>
       <div v-else>
         <p v-if="!invites.length" class="empty">Pakvietimų dar nėra.</p>
         <div v-else class="table-wrap">
@@ -123,24 +135,33 @@
           </table>
         </div>
       </div>
-      </template>
-    </main>
-  </div>
+    </template>
+  </AppLayout>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useAuth } from '../composables/useAuth'
+import { useToast } from '../composables/useToast'
 import API from '../api'
+import AppLayout from '../components/AppLayout.vue'
 import ProjectsPanel from '../components/ProjectsPanel.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
-import ThemeToggle from '../components/ThemeToggle.vue'
 
 const confirmDialog = ref(null)
+const toast = useToast()
 
 const { user, fetchMe, logout } = useAuth()
 
 const activeTab = ref('invites')
+
+const navItems = computed(() => [
+  { key: 'invites', label: 'Pakvietimai', icon: 'mail' },
+  { key: 'users', label: 'Naudotojai', icon: 'users' },
+  { key: 'projects', label: 'Projektai', icon: 'projects' },
+])
+
+const roleLinks = []
 
 const roleLabels = { worker: 'Darbuotojas', manager: 'Vadybininkas', admin: 'Administratorius' }
 const roleLabel = (r) => roleLabels[r] ?? r
@@ -180,8 +201,10 @@ async function toggleUserStatus(u, activate) {
     const ok = await confirmDialog.value.show(`Ar tikrai norite blokuoti naudotoją ${u.first_name} ${u.last_name}?`)
     if (!ok) return
     await API.patch(`/users/${u.id}/dismiss`)
+    toast.info('Naudotojo paskyra užblokuota')
   } else {
     await API.patch(`/users/${u.id}/reactivate`)
+    toast.success('Naudotojo paskyra aktyvuota')
   }
   await loadUsers()
 }
@@ -307,6 +330,46 @@ onMounted(async () => {
   padding: clamp(16px, 4vw, 28px);
   width: 100%;
   box-sizing: border-box;
+}
+
+.hero-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 20px;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: clamp(18px, 3vw, 26px);
+  margin-bottom: 24px;
+  box-shadow: var(--shadow-sm);
+}
+
+@media (max-width: 768px) {
+  .hero-grid { grid-template-columns: 1fr; }
+}
+
+.hero-eyebrow {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  background: var(--accent-bg);
+  padding: 3px 10px;
+  border-radius: 99px;
+  margin-bottom: 10px;
+}
+
+.hero-sub { font-size: 13.5px; color: var(--text); margin-top: 6px; line-height: 1.55; }
+.hero-media-col { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--border); }
+.hero-img { width: 100%; max-width: 100%; height: auto; aspect-ratio: 560 / 260; }
+
+.role-select {
+  padding: 5px 8px;
+  font-size: 12.5px;
+  border-radius: 6px;
 }
 
 h2 { margin: 0 0 18px; }

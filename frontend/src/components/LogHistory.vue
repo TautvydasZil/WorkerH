@@ -25,7 +25,7 @@
         </div>
         <div class="entry-actions">
           <button v-if="type === 'hours'" class="edit-btn" title="Redaguoti" @click="emit('edit', entry)">✎</button>
-          <button class="delete-btn" title="Ištrinti" @click="remove(entry.id)">✕</button>
+          <button class="delete-btn" title="Ištrinti" @click="remove(entry)">✕</button>
         </div>
       </li>
     </ul>
@@ -54,10 +54,14 @@ const entryWord = computed(() => {
   return 'įrašų'
 })
 
-async function remove(id) {
+async function remove(entry) {
   const ok = await confirmDialog.value.show('Ar tikrai norite ištrinti šį įrašą?')
   if (!ok) return
-  await API.delete(`/${props.type}/${id}`)
+  if (props.type === 'hours' && entry.project_id && entry.task_id) {
+    await API.delete(`/projects/${entry.project_id}/tasks/${entry.task_id}/hours/${entry.id}`)
+  } else {
+    await API.delete(`/${props.type}/${entry.id}`)
+  }
   emit('deleted')
 }
 </script>

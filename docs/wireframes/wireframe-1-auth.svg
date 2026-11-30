@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" font-family="'Segoe UI', Arial, sans-serif">
+  <rect width="960" height="540" fill="#f1f5f9"/>
+  <text x="480" y="34" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">
+    Wireframe 1: Prisijungimo ir Registracijos su pakvietimu (JWT) langai
+  </text>
+
+  <!-- Left Screen: LoginView -->
+  <g transform="translate(40, 56)">
+    <rect width="410" height="450" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+    <!-- Header -->
+    <rect width="410" height="44" rx="10" fill="#1e293b"/>
+    <text x="24" y="27" font-size="13" font-weight="700" fill="#ffffff">[Logo] WorkerH</text>
+    <rect x="354" y="10" width="38" height="24" rx="4" fill="#475569"/>
+    <text x="373" y="26" text-anchor="middle" font-size="10" fill="#ffffff">Tema</text>
+
+    <!-- Illustration wireframe box -->
+    <rect x="36" y="64" width="338" height="92" rx="8" fill="#e2e8f0" stroke="#94a3b8" stroke-dasharray="5,4"/>
+    <line x1="36" y1="64" x2="374" y2="156" stroke="#cbd5e1"/>
+    <line x1="374" y1="64" x2="36" y2="156" stroke="#cbd5e1"/>
+    <text x="205" y="114" text-anchor="middle" font-size="12" font-weight="600" fill="#475569">&lt;img&gt; auth-illustration.svg (max-width: 100%)</text>
+
+    <text x="205" y="182" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">Prisijungimas prie sistemos</text>
+
+    <!-- Form controls -->
+    <text x="36" y="208" font-size="12" font-weight="600" fill="#334155">Vartotojo vardas</text>
+    <rect x="36" y="216" width="338" height="34" rx="5" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="48" y="237" font-size="12" fill="#64748b">input[type="text"] autocomplete="username"</text>
+
+    <text x="36" y="272" font-size="12" font-weight="600" fill="#334155">Slaptažodis</text>
+    <rect x="36" y="280" width="338" height="34" rx="5" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="48" y="301" font-size="12" fill="#64748b">input[type="password"]</text>
+    <rect x="312" y="286" width="54" height="22" rx="4" fill="#cbd5e1"/>
+    <text x="339" y="301" text-anchor="middle" font-size="10" fill="#1e293b">Rodyti</text>
+
+    <rect x="36" y="332" width="338" height="38" rx="6" fill="#4f46e5"/>
+    <text x="205" y="356" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Prisijungti (POST /api/auth/login -> JWT)</text>
+
+    <text x="205" y="392" text-anchor="middle" font-size="12" fill="#4f46e5">Pamiršote slaptažodį?</text>
+
+    <!-- Footer -->
+    <rect x="0" y="416" width="410" height="34" rx="8" fill="#0f172a"/>
+    <text x="205" y="437" text-anchor="middle" font-size="11" fill="#cbd5e1">Footer: WorkerH REST API · Swagger</text>
+  </g>
+
+  <!-- Right Screen: RegisterView -->
+  <g transform="translate(510, 56)">
+    <rect width="410" height="450" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+    <rect width="410" height="44" rx="10" fill="#1e293b"/>
+    <text x="24" y="27" font-size="13" font-weight="700" fill="#ffffff">[Logo] WorkerH</text>
+
+    <text x="205" y="78" text-anchor="middle" font-size="16" font-weight="700" fill="#0f172a">Paskyros registracija</text>
+    <rect x="36" y="92" width="338" height="34" rx="5" fill="#eef2ff" stroke="#818cf8"/>
+    <text x="205" y="113" text-anchor="middle" font-size="11.5" fill="#312e81">Tik su galiojančiu pakvietimu (/register?token=...)</text>
+
+    <!-- Two columns First/Last name -->
+    <text x="36" y="152" font-size="12" font-weight="600" fill="#334155">Vardas</text>
+    <rect x="36" y="160" width="162" height="36" rx="5" fill="#f8fafc" stroke="#94a3b8"/>
+    <text x="212" y="152" font-size="12" font-weight="600" fill="#334155">Pavardė</text>
+    <rect x="212" y="160" width="162" height="36" rx="5" fill="#f8fafc" stroke="#94a3b8"/>
+
+    <text x="36" y="224" font-size="12" font-weight="600" fill="#334155">Vartotojo vardas</text>
+    <rect x="36" y="232" width="338" height="36" rx="5" fill="#f8fafc" stroke="#94a3b8"/>
+
+    <text x="36" y="296" font-size="12" font-weight="600" fill="#334155">Slaptažodis (min 8 simb.)</text>
+    <rect x="36" y="304" width="338" height="36" rx="5" fill="#f8fafc" stroke="#94a3b8"/>
+
+    <rect x="36" y="366" width="338" height="38" rx="6" fill="#4f46e5"/>
+    <text x="205" y="390" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Sukurti paskyrą (POST /api/auth/register)</text>
+  </g>
+</svg>

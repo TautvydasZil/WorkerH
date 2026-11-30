@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 260" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="560" y2="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.98"/>
+      <stop offset="100%" stop-color="#eef2ff" stop-opacity="0.96"/>
+    </linearGradient>
+  </defs>
+  <rect width="560" height="260" rx="18" fill="url(#bgGrad)"/>
+  <circle cx="490" cy="40" r="90" fill="#818cf8" fill-opacity="0.18"/>
+  <circle cx="70" cy="230" r="70" fill="#6366f1" fill-opacity="0.22"/>
+  <!-- Project board card -->
+  <rect x="34" y="34" width="290" height="192" rx="14" fill="url(#cardGrad)"/>
+  <rect x="54" y="54" width="110" height="12" rx="6" fill="#4f46e5"/>
+  <rect x="54" y="76" width="180" height="8" rx="4" fill="#c7d2fe"/>
+  <!-- Task rows -->
+  <rect x="54" y="102" width="250" height="32" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <circle cx="72" cy="118" r="7" fill="#22c55e"/>
+  <path d="M68.5 118l2.5 2.5 4.5-4.5" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="88" y="114" width="120" height="8" rx="4" fill="#334155"/>
+  <rect x="242" y="111" width="48" height="14" rx="7" fill="#dcfce7"/>
+
+  <rect x="54" y="142" width="250" height="32" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <circle cx="72" cy="158" r="7" fill="#4f46e5"/>
+  <rect x="88" y="154" width="136" height="8" rx="4" fill="#334155"/>
+  <rect x="242" y="151" width="48" height="14" rx="7" fill="#eef2ff"/>
+
+  <rect x="54" y="182" width="250" height="30" rx="8" fill="#ffffff" stroke="#e2e8f0" stroke-width="1.5"/>
+  <circle cx="72" cy="197" r="7" fill="#f59e0b"/>
+  <rect x="88" y="193" width="98" height="8" rx="4" fill="#64748b"/>
+
+  <!-- Clock / time tracking badge -->
+  <g transform="translate(362, 42)">
+    <rect width="164" height="176" rx="16" fill="#1e1b4b" fill-opacity="0.55" stroke="#818cf8" stroke-opacity="0.5"/>
+    <circle cx="82" cy="70" r="40" fill="#eef2ff"/>
+    <circle cx="82" cy="70" r="32" stroke="#4f46e5" stroke-width="4" stroke-dasharray="155 46"/>
+    <path d="M82 50v21l14 9" stroke="#1e1b4b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="34" y="128" width="96" height="12" rx="6" fill="#ffffff" fill-opacity="0.92"/>
+    <rect x="48" y="148" width="68" height="8" rx="4" fill="#c7d2fe"/>
+  </g>
+</svg>

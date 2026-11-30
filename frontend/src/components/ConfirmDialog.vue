@@ -1,71 +1,100 @@
 <template>
-  <Teleport to="body">
-    <div v-if="visible" class="overlay" @mousedown.self="handleCancel">
-      <div class="dialog" role="dialog" aria-modal="true">
-        <p class="message">{{ message }}</p>
-        <div class="actions">
-          <button class="btn-cancel" @click="handleCancel">Atšaukti</button>
-          <button class="btn-confirm" @click="handleConfirm">Patvirtinti</button>
-        </div>
+  <dialog
+    ref="dialogEl"
+    class="confirm-dialog"
+    closedby="any"
+    :aria-labelledby="msgId"
+    @click="onBackdropClick"
+    @close="onNativeClose"
+  >
+    <div class="dialog-inner">
+      <p :id="msgId" class="message">{{ message }}</p>
+      <div class="actions">
+        <button type="button" class="btn-cancel" autofocus @click="handleCancel">Atšaukti</button>
+        <button type="button" class="btn-confirm" @click="handleConfirm">Patvirtinti</button>
       </div>
     </div>
-  </Teleport>
+  </dialog>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, useId } from 'vue'
 
-const visible = ref(false)
+const dialogEl = ref(null)
 const message = ref('')
-let resolve = null
+const msgId = useId()
+let resolveFn = null
+const supportsClosedBy = 'closedBy' in HTMLDialogElement.prototype
 
 function show(msg) {
   message.value = msg
-  visible.value = true
-  return new Promise(r => { resolve = r })
+  if (dialogEl.value && !dialogEl.value.open) {
+    dialogEl.value.showModal()
+  }
+  return new Promise((r) => {
+    resolveFn = r
+  })
+}
+
+function finish(result) {
+  const fn = resolveFn
+  resolveFn = null
+  if (dialogEl.value?.open) {
+    dialogEl.value.close()
+  }
+  fn?.(result)
 }
 
 function handleConfirm() {
-  visible.value = false
-  resolve?.(true)
+  finish(true)
 }
 
 function handleCancel() {
-  visible.value = false
-  resolve?.(false)
+  finish(false)
 }
 
-function onKeydown(e) {
-  if (e.key === 'Escape' && visible.value) handleCancel()
+function onNativeClose() {
+  if (resolveFn) {
+    const fn = resolveFn
+    resolveFn = null
+    fn(false)
+  }
 }
 
-onMounted(() => document.addEventListener('keydown', onKeydown))
-onUnmounted(() => document.removeEventListener('keydown', onKeydown))
+function onBackdropClick(event) {
+  if (supportsClosedBy) return
+  const el = dialogEl.value
+  if (!el || event.target !== el) return
+  const rect = el.getBoundingClientRect()
+  const inside =
+    rect.top <= event.clientY &&
+    event.clientY <= rect.top + rect.height &&
+    rect.left <= event.clientX &&
+    event.clientX <= rect.left + rect.width
+  if (!inside) finish(false)
+}
 
 defineExpose({ show })
 </script>
 
 <style scoped>
-.overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.35);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 9999;
-  padding: 24px;
-  backdrop-filter: blur(2px);
-}
-
-.dialog {
+.confirm-dialog {
+  padding: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  padding: 28px 28px 22px;
-  width: 100%;
-  max-width: 360px;
+  width: min(92dvw, 380px);
+  margin: auto;
   box-shadow: var(--shadow-lg);
+}
+
+.confirm-dialog[open] {
+  display: block;
+  animation: wh-modal-in 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dialog-inner {
+  padding: 26px 26px 22px;
 }
 
 .message {
@@ -110,5 +139,5 @@ defineExpose({ show })
   transition: opacity 0.15s;
 }
 
-.btn-confirm:hover { opacity: 0.88; }
+.btn-confirm:hover { opacity: 0.9; }
 </style>

@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import text
 
 from extensions import db
-from models import User, Project, Task, HoursLogged, LeaveRequest, Invite
+from models import User, Project, Task, HoursLogged, LeaveRequest, Invite, TokenBlocklist
 
 
 def ensure_schema():
@@ -21,6 +21,7 @@ def seed_database(reset=False):
     ensure_schema()
 
     if reset:
+        TokenBlocklist.query.delete()
         HoursLogged.query.delete()
         LeaveRequest.query.delete()
         Task.query.delete()
