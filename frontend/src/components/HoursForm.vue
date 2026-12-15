@@ -83,8 +83,7 @@
         <!-- Lunch break toggle -->
         <div class="lunch-row">
           <label for="lunch-chk" class="lunch-label-text">Pietų pertrauka</label>
-          <input id="lunch-chk" v-model="lunchEnabled" type="checkbox" class="lunch-checkbox" />
-          <button type="button" class="toggle-switch" :class="{ on: lunchEnabled }" @click="lunchEnabled = !lunchEnabled" :aria-pressed="lunchEnabled">
+          <button id="lunch-chk" type="button" class="toggle-switch" :class="{ on: lunchEnabled }" @click="lunchEnabled = !lunchEnabled" :aria-pressed="lunchEnabled">
             <span class="toggle-option left" :class="{ active: !lunchEnabled }">Ne</span>
             <span class="toggle-knob" />
             <span class="toggle-option right" :class="{ active: lunchEnabled }">Taip</span>
