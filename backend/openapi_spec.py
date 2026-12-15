@@ -18,8 +18,8 @@ OPENAPI_SPEC = {
     },
     "servers": [
         {
-            "url": "http://localhost:5000",
-            "description": "Vietinis kūrimo ir demonstravimo serveris"
+            "url": "/",
+            "description": "Dabartinis serveris (veikia tiek lokaliai, tiek debesyje)"
         }
     ],
     "tags": [

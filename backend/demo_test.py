@@ -87,22 +87,22 @@ def export_openapi_and_postman():
                 "name": "0. JWT Autentifikacija ir Autorizacija (2 Lab. darbas)",
                 "item": [
                     make_item(
-                        "00a. [POST] Prisijungti kaip admin ir gauti JWT (200 OK)",
+                        "00a. [POST] Prisijungti kaip vadybininkas ir gauti JWT (200 OK)",
                         "POST", "/api/auth/login", 200,
-                        body={"username": "admin", "password": "admin123"},
+                        body={"username": "vadybininkas", "password": "vadyba123"},
                         use_auth=False,
                         extra_test_js=[
                             "var j = pm.response.json();",
                             "pm.collectionVariables.set('access_token', j.access_token);",
                             "pm.collectionVariables.set('refresh_token', j.refresh_token);",
-                            "pm.test('Gautas access_token ir refresh_token su role ir sub claims', function () { pm.expect(j.access_token).to.be.a('string'); pm.expect(j.refresh_token).to.be.a('string'); pm.expect(j.claims.role).to.eql('admin'); pm.expect(j.claims.sub).to.be.a('string'); });"
+                            "pm.test('Gautas access_token ir refresh_token su role ir sub claims', function () { pm.expect(j.access_token).to.be.a('string'); pm.expect(j.refresh_token).to.be.a('string'); pm.expect(j.claims.role).to.eql('manager'); pm.expect(j.claims.sub).to.be.a('string'); });"
                         ]
                     ),
                     make_item(
                         "00b. [GET] Gauti prisijungusio naudotojo profilį su Bearer JWT (/api/auth/me) (200 OK)",
                         "GET", "/api/auth/me", 200,
                         extra_test_js=[
-                            "pm.test('Autentifikuotas admin naudotojas', function () { var j = pm.response.json(); pm.expect(j.role).to.eql('admin'); });"
+                            "pm.test('Autentifikuotas manager naudotojas', function () { var j = pm.response.json(); pm.expect(j.role).to.eql('manager'); });"
                         ]
                     ),
                     make_item(
@@ -399,7 +399,11 @@ def run_demo_tests():
     assert 'HttpOnly' in cookies_hdr and 'Secure' in cookies_hdr
     print(f"[JWT-1] POST   /api/auth/login (admin)                          -> {r_login.status_code} OK (role={decoded['role']}, sub={decoded['sub']}, HttpOnly+Secure)")
 
-    headers = {'Authorization': f'Bearer {access_token}'}
+    admin_init_hdrs = {'Authorization': f'Bearer {access_token}'}
+
+    r_mgr_login = client.post('/api/auth/login', json={'username': 'vadybininkas', 'password': 'vadyba123'})
+    assert r_mgr_login.status_code == 200
+    headers = {'Authorization': f"Bearer {r_mgr_login.get_json()['access_token']}"}
 
     # 1. GET /api/projects
     r = client.get('/api/projects', headers=headers)
@@ -511,7 +515,7 @@ def run_demo_tests():
     print("2 LAB. DARBAS — JWT REFRESH ROTACIJA, 3 ROLIŲ RBAC, ID SAVININKYSTĖ IR ATSIJUNGIMAS:")
 
     # Bearer JWT auth check
-    r_me = client.get('/api/auth/me', headers=headers)
+    r_me = client.get('/api/auth/me', headers=admin_init_hdrs)
     assert r_me.status_code == 200 and r_me.get_json()['role'] == 'admin'
     print(f"[JWT-2] GET    /api/auth/me (Bearer JWT)                        -> {r_me.status_code} OK (HS256, role=admin)")
 
@@ -548,7 +552,10 @@ def run_demo_tests():
     m_hdrs = {'Authorization': f"Bearer {r_m_login.get_json()['access_token']}"}
     r_m_adm_inv = client.post('/api/invites', json={'email': 'adm@workerh.lt', 'role': 'admin'}, headers=m_hdrs)
     assert r_m_adm_inv.status_code == 403
-    print(f"[RBAC2] Manager negali pakviesti admin (tik admin teisė)       -> {r_m_adm_inv.status_code} Forbidden")
+    admin_hdrs = {'Authorization': f'Bearer {new_access}'}
+    r_a_proj = client.post('/api/projects', json={'name': 'Admin neturi kurti'}, headers=admin_hdrs)
+    assert r_a_proj.status_code == 403
+    print(f"[RBAC2] Manager negali kviesti admin / Admin negali kurti projekto -> {r_m_adm_inv.status_code} / {r_a_proj.status_code} Forbidden")
 
     # Invite-Only Registration + Logout TokenBlocklist revocation
     r_no_inv = client.post('/api/auth/register', json={
@@ -559,7 +566,6 @@ def run_demo_tests():
     })
     assert r_no_inv.status_code == 400
 
-    admin_hdrs = {'Authorization': f'Bearer {new_access}'}
     r_inv = client.post('/api/invites', json={
         'email': 'temp.jwt.tester@workerh.lt',
         'role': 'worker',
@@ -602,7 +608,7 @@ def run_demo_tests():
     assert r_unauth.status_code == 401
     print(f"[401]   GET    /api/projects (be JWT žetono)                    -> {r_unauth.status_code} Unauthorized")
 
-    headers = {'Authorization': f'Bearer {new_access}'}
+    headers = m_hdrs
     r_page = client.get('/api/projects?page=1&per_page=3&envelope=1', headers=headers)
     assert r_page.status_code == 200 and len(r_page.get_json()['items']) == 3
     print(f"[PAGE]  GET    /api/projects?page=1&per_page=3&envelope=1       -> {r_page.status_code} OK (grąžinti 3 iš {r_page.get_json()['pagination']['total']})")

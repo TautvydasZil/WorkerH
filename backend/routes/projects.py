@@ -3,7 +3,7 @@ from flask import Blueprint, request, jsonify
 
 from extensions import db
 from models import Project, Task, HoursLogged
-from helpers import login_required, manager_or_admin_required, _validate_str, paginate_response
+from helpers import login_required, manager_required, _validate_str, paginate_response
 
 bp = Blueprint('projects', __name__, url_prefix='/api')
 
@@ -116,7 +116,7 @@ def get_project_summary(project_id):
 
 @bp.route('/projects', methods=['POST'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def create_project():
     data = request.get_json(silent=True)
     if not isinstance(data, dict) or 'name' not in data or data.get('name') is None or str(data.get('name')).strip() == '':
@@ -142,7 +142,7 @@ def create_project():
 
 @bp.route('/projects/<int:project_id>', methods=['PUT'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def update_project(project_id):
     project = db.session.get(Project, project_id)
     if not project:
@@ -180,7 +180,7 @@ def update_project(project_id):
 
 @bp.route('/projects/<int:project_id>/complete', methods=['PATCH'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def toggle_project_complete(project_id):
     project = db.session.get(Project, project_id)
     if not project:
@@ -192,7 +192,7 @@ def toggle_project_complete(project_id):
 
 @bp.route('/projects/<int:project_id>', methods=['DELETE'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def delete_project(project_id):
     project = db.session.get(Project, project_id)
     if not project:

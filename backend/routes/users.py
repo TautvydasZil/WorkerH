@@ -2,7 +2,7 @@ from flask import Blueprint, jsonify
 
 from extensions import db
 from models import User
-from helpers import login_required, manager_or_admin_required, get_current_user
+from helpers import login_required, admin_required, manager_or_admin_required, get_current_user
 
 bp = Blueprint('users', __name__, url_prefix='/api')
 
@@ -17,7 +17,7 @@ def get_users():
 
 @bp.route('/users/<int:user_id>/dismiss', methods=['PATCH'])
 @login_required
-@manager_or_admin_required
+@admin_required
 def dismiss_user(user_id):
     actor  = get_current_user()
     target = db.session.get(User, user_id)
@@ -36,7 +36,7 @@ def dismiss_user(user_id):
 
 @bp.route('/users/<int:user_id>/reactivate', methods=['PATCH'])
 @login_required
-@manager_or_admin_required
+@admin_required
 def reactivate_user(user_id):
     actor  = get_current_user()
     target = db.session.get(User, user_id)

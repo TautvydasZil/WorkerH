@@ -5,7 +5,7 @@ from flask import Blueprint, request, jsonify
 
 from extensions import db
 from models import Invite
-from helpers import login_required, manager_or_admin_required, get_current_user, _validate_email
+from helpers import login_required, admin_required, _validate_email
 from email_utils import send_invite_email
 
 bp = Blueprint('invites', __name__, url_prefix='/api')
@@ -13,26 +13,23 @@ bp = Blueprint('invites', __name__, url_prefix='/api')
 INVITE_EXPIRY_DAYS = 7
 
 INVITE_PERMISSIONS = {
-    'admin':   {'worker', 'manager', 'admin'},
-    'manager': {'worker', 'manager'},
+    'admin': {'worker', 'manager', 'admin'},
 }
 
 
 @bp.route('/invites', methods=['POST'])
 @login_required
-@manager_or_admin_required
+@admin_required
 def create_invite():
     data = request.json or {}
-    user = get_current_user()
 
     try:
         email = _validate_email(data.get('email'), 'El. paštas')
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
 
-    role    = data.get('role', 'worker')
-    allowed = INVITE_PERMISSIONS.get(user.role, set())
-    if role not in allowed:
+    role = data.get('role', 'worker')
+    if role not in INVITE_PERMISSIONS['admin']:
         return jsonify({'error': 'Negalite pakviesti tokio vaidmens'}), 403
 
     token  = secrets.token_urlsafe(32)
@@ -58,7 +55,7 @@ def create_invite():
 
 @bp.route('/invites', methods=['GET'])
 @login_required
-@manager_or_admin_required
+@admin_required
 def list_invites():
     invites = Invite.query.order_by(Invite.created_at.desc()).all()
     return jsonify([{
@@ -73,7 +70,7 @@ def list_invites():
 
 @bp.route('/invites/<int:invite_id>', methods=['DELETE'])
 @login_required
-@manager_or_admin_required
+@admin_required
 def delete_invite(invite_id):
     invite = db.session.get(Invite, invite_id)
     if not invite:

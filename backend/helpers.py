@@ -130,6 +130,20 @@ def admin_required(f):
     return decorated
 
 
+def manager_required(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        user = get_current_user()
+        if not user:
+            status = 403 if getattr(g, 'auth_forbidden', False) else 401
+            msg = getattr(g, 'auth_error', None) or 'Nesate prisijungęs'
+            return jsonify({'error': msg}), status
+        if _current_role(user) != 'manager':
+            return jsonify({'error': 'Prieiga uždrausta (reikalinga manager rolė)'}), 403
+        return f(*args, **kwargs)
+    return decorated
+
+
 def manager_or_admin_required(f):
     @wraps(f)
     def decorated(*args, **kwargs):

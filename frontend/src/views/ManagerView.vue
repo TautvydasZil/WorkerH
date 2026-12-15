@@ -48,16 +48,6 @@
           <span class="qc-label">Projektai ir užduotys</span>
           <span class="qc-sub">Visų 3 lygių CRUD valdymas</span>
         </button>
-        <button class="quick-card" @click="activeTab = 'invites'">
-          <span class="qc-icon">✉️</span>
-          <span class="qc-label">Pakvietimai</span>
-          <span class="qc-sub">Pakviesti naujus darbuotojus</span>
-        </button>
-        <button class="quick-card" @click="activeTab = 'employees'">
-          <span class="qc-icon">👥</span>
-          <span class="qc-label">Darbuotojai</span>
-          <span class="qc-sub">Tvarkyti darbuotojų paskyras</span>
-        </button>
       </div>
     </template>
 
@@ -226,87 +216,6 @@
         <ProjectsPanel />
       </template>
 
-      <!-- ── Darbuotojai ── -->
-      <template v-else-if="activeTab === 'employees'">
-        <button class="back-btn" @click="activeTab = 'home'">← Atgal</button>
-        <h2>Darbuotojai</h2>
-        <div class="search-box" style="margin-bottom:16px">
-          <svg class="search-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3a6 6 0 100 12A6 6 0 009 3zM1 9a8 8 0 1114.32 4.906l3.387 3.387a1 1 0 01-1.414 1.414l-3.387-3.387A8 8 0 011 9z" clip-rule="evenodd" /></svg>
-          <input v-model="employeeSearch" type="text" placeholder="Ieškoti pagal vardą…" />
-        </div>
-        <p v-if="!filteredEmployees.length" class="empty">{{ employeeSearch ? `Nerasta: „${employeeSearch}"` : 'Darbuotojų dar nėra.' }}</p>
-        <ul v-else class="employee-list">
-          <li v-for="u in filteredEmployees" :key="u.id" class="employee-card">
-            <div class="emp-info">
-              <span class="emp-name">{{ u.first_name }} {{ u.last_name }}</span>
-              <span class="emp-role">{{ roleLabel(u.role) }}</span>
-              <span :class="['emp-status', u.is_active ? 'active' : 'inactive']">
-                {{ u.is_active ? 'Aktyvus' : 'Atleistas' }}
-              </span>
-            </div>
-            <div class="emp-actions">
-              <button v-if="u.is_active" class="dismiss-btn" @click="dismissUser(u.id)">Atleisti</button>
-              <button v-else class="reactivate-btn" @click="reactivateUser(u.id)">Atnaujinti</button>
-            </div>
-          </li>
-        </ul>
-      </template>
-
-      <!-- ── Pakvietimai ── -->
-      <template v-else-if="activeTab === 'invites'">
-        <button class="back-btn" @click="activeTab = 'home'">← Atgal</button>
-        <h2>Pakviesti vartotoją</h2>
-        <div class="form-card">
-          <form @submit.prevent="createInvite">
-            <div class="invite-row">
-              <div class="field">
-                <label>El. paštas (informaciniam)</label>
-                <input v-model="inviteEmail" type="email" placeholder="darbuotojas@imone.lt" required />
-              </div>
-              <div class="field field-role">
-                <label>Vaidmuo</label>
-                <select v-model="inviteRole">
-                  <option value="worker">Darbuotojas</option>
-                  <option value="manager">Vadybininkas</option>
-                </select>
-              </div>
-              <button type="submit" :disabled="inviteLoading">
-                {{ inviteLoading ? 'Generuojama…' : 'Generuoti nuorodą' }}
-              </button>
-            </div>
-            <p v-if="inviteError" class="error">{{ inviteError }}</p>
-          </form>
-          <div v-if="newLinkEmail" class="new-link-box">
-            <p class="new-link-label">✓ Pakvietimas išsiųstas {{ newLinkEmail }}</p>
-            <p class="link-note">Galioja 7 dienas. Vienkartinis naudojimas.</p>
-          </div>
-        </div>
-
-        <h2>Laukiantys pakvietimai</h2>
-        <div v-if="invitesLoading" class="loading">Kraunama…</div>
-        <div v-else>
-          <p v-if="!invites.length" class="empty">Pakvietimų dar nėra.</p>
-          <div v-else class="table-wrap">
-            <table>
-              <thead><tr><th>El. paštas</th><th>Vaidmuo</th><th>Būsena</th><th>Galioja iki</th><th></th></tr></thead>
-              <tbody>
-                <tr v-for="inv in invites" :key="inv.id">
-                  <td>{{ inv.email }}</td>
-                  <td>{{ roleLabel(inv.role) }}</td>
-                  <td>
-                    <span :class="['status-badge', inv.used ? 'approved' : isExpired(inv) ? 'denied' : 'pending']">
-                      {{ inv.used ? 'Panaudota' : isExpired(inv) ? 'Pasibaigė' : 'Laukiama' }}
-                    </span>
-                  </td>
-                  <td>{{ inv.expires_at.slice(0, 10) }}</td>
-                  <td><button class="deny-btn" @click="revokeInvite(inv.id)">Atšaukti</button></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </template>
-
   </AppLayout>
 </template>
 
@@ -349,8 +258,6 @@ const navItems = computed(() => [
   { key: 'projects', label: 'Projektai', icon: 'projects' },
   { key: 'stats', label: 'Statistika', icon: 'chart' },
   { key: 'requests', label: 'Prašymai', icon: 'calendar', badge: pendingCount.value || 0 },
-  { key: 'invites', label: 'Pakvietimai', icon: 'mail' },
-  { key: 'employees', label: 'Darbuotojai', icon: 'users' },
 ])
 
 const roleLinks = computed(() => [{ to: '/', label: 'Mano duomenys' }])
@@ -641,7 +548,7 @@ onMounted(async () => {
   await fetchMe()
   const res = await API.get('/users')
   users.value = res.data
-  await Promise.all([loadRequests(), loadInvites()])
+  await loadRequests()
   loading.value = false
 })
 </script>

@@ -10,11 +10,7 @@
     @update:activeTab="activeTab = $event"
     @logout="logout"
   >
-    <template v-if="activeTab === 'projects'">
-      <ProjectsPanel />
-    </template>
-
-    <template v-else-if="activeTab === 'users'">
+    <template v-if="activeTab === 'users'">
       <h2>Naudotojų paskyrų valdymas</h2>
       <div v-if="usersLoading" class="loading"><span class="wh-spinner"></span> Kraunama…</div>
       <div v-else>
@@ -55,7 +51,7 @@
           <span class="hero-eyebrow">Administratoriaus aplinka</span>
           <h2>Pakvietimai ir sistemos priežiūra</h2>
           <p class="hero-sub">
-            Siųskite pakvietimus el. paštu, keiskite naudotojų roles bei administruokite projektų, užduočių ir darbo valandų hierarchiją.
+            Siųskite pakvietimus visoms rolėms el. paštu ir aktyvuokite arba blokuokite naudotojų paskyras.
           </p>
         </div>
         <div class="hero-media-col">
@@ -145,7 +141,6 @@ import { useAuth } from '../composables/useAuth'
 import { useToast } from '../composables/useToast'
 import API from '../api'
 import AppLayout from '../components/AppLayout.vue'
-import ProjectsPanel from '../components/ProjectsPanel.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 
 const confirmDialog = ref(null)
@@ -158,7 +153,6 @@ const activeTab = ref('invites')
 const navItems = computed(() => [
   { key: 'invites', label: 'Pakvietimai', icon: 'mail' },
   { key: 'users', label: 'Naudotojai', icon: 'users' },
-  { key: 'projects', label: 'Projektai', icon: 'projects' },
 ])
 
 const roleLinks = []

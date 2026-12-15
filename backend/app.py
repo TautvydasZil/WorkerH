@@ -103,7 +103,7 @@ def swagger_ui():
         url: '/api/openapi.json',
         dom_id: '#swagger-ui',
         deepLinking: true,
-        persistAuthorization: true,
+        persistAuthorization: false,
       });
     };
   </script>

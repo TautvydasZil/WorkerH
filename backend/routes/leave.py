@@ -4,7 +4,7 @@ from flask import Blueprint, request, jsonify
 
 from extensions import db
 from models import LeaveRequest
-from helpers import login_required, manager_or_admin_required, get_current_user, _validate_str
+from helpers import login_required, manager_required, get_current_user, _validate_str
 
 bp = Blueprint('leave', __name__, url_prefix='/api')
 
@@ -108,7 +108,7 @@ def delete_leave(req_id):
 
 @bp.route('/leave/<int:req_id>/review', methods=['PATCH'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def review_leave(req_id):
     data     = request.get_json(silent=True)
     reviewer = get_current_user()

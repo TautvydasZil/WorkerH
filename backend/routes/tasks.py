@@ -2,7 +2,7 @@ from flask import Blueprint, request, jsonify
 
 from extensions import db
 from models import Project, Task, HoursLogged
-from helpers import login_required, manager_or_admin_required, _validate_str, paginate_response
+from helpers import login_required, manager_required, _validate_str, paginate_response
 
 bp = Blueprint('tasks', __name__, url_prefix='/api')
 
@@ -57,7 +57,7 @@ def get_project_task(project_id, task_id):
 
 @bp.route('/projects/<int:project_id>/tasks', methods=['POST'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def create_project_task(project_id):
     project, _ = _get_project_and_task(project_id)
     if not project:
@@ -96,7 +96,7 @@ def create_project_task(project_id):
 
 @bp.route('/projects/<int:project_id>/tasks/<int:task_id>', methods=['PUT'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def update_project_task(project_id, task_id):
     project, task = _get_project_and_task(project_id, task_id)
     if not project:
@@ -134,7 +134,7 @@ def update_project_task(project_id, task_id):
 
 @bp.route('/projects/<int:project_id>/tasks/<int:task_id>', methods=['DELETE'])
 @login_required
-@manager_or_admin_required
+@manager_required
 def delete_project_task(project_id, task_id):
     project, task = _get_project_and_task(project_id, task_id)
     if not project:
